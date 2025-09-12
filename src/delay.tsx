@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { createRoot } from 'react-dom/client';
 import './delay.css';
 
@@ -18,103 +18,117 @@ const getRandomQuote = () => {
   return MOTIVATIONAL_QUOTES[randomIndex];
 };
 
-const formatTime = (seconds: number): string => {
-  const mins = Math.floor(seconds / 60);
-  const secs = seconds % 60;
-  return `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
-};
-
-interface DelayInfo {
-  targetUrl: string;
-  endTime: number;
-}
-
 const DelayPage: React.FC = () => {
   const [timeLeft, setTimeLeft] = useState<number>(0);
+  const [targetUrl, setTargetUrl] = useState<string>('');
+  const [endTime, setEndTime] = useState<number>(0);
   const [quote] = useState(getRandomQuote());
+  const [isLoading, setIsLoading] = useState(true);
 
-  useEffect(() => {
-    // Get the target URL and delay time from storage
-    const getDelayInfo = (callback: (info: DelayInfo | null) => void) => {
-      chrome.storage.local.get(['targetUrl', 'delayEndTime'], (data) => {
-        const targetUrl = data.targetUrl || '';
-        const delayEndTime = data.delayEndTime || 0;
-        
-        if (!targetUrl) {
-          console.warn('No target URL found in storage');
-          window.history.back();
-          callback(null);
-          return;
-        }
-        
-        // Don't proceed if we're already on the target URL to prevent loops
-        if (window.location.href === targetUrl) {
-          console.warn('Already on target URL, preventing loop');
-          callback(null);
-          return;
-        }
-        
-        const now = Date.now();
-        const timeRemaining = Math.max(0, delayEndTime - now);
-        
-        if (timeRemaining <= 0) {
-          // If time is already up, redirect immediately
-          chrome.storage.local.remove(['targetUrl', 'delayEndTime'], () => {
-            window.location.href = targetUrl;
-          });
-          callback(null);
-          return;
-        }
-        
-        callback({ targetUrl, endTime: delayEndTime });
-      });
-    };
-    
-    getDelayInfo((delayInfo) => {
-      if (!delayInfo) return;
-      
-      const { targetUrl, endTime } = delayInfo;
-      
-      // Update timer every 100ms for smooth countdown
-      const timer = setInterval(() => {
-        const now = Date.now();
-        const timeLeft = Math.max(0, endTime - now);
-        updateTimeLeft(timeLeft);
-        
-        if (timeLeft <= 0) {
-          clearInterval(timer);
-          // Clear the stored values before redirecting
-          chrome.storage.local.remove(['targetUrl', 'delayEndTime'], () => {
-            window.location.href = targetUrl;
-          });
-        }
-      }, 100);
-      
-      return () => clearInterval(timer);
-    });
-  }, []);
-
-  const updateTimeLeft = (milliseconds: number) => {
-    setTimeLeft(Math.ceil(milliseconds / 1000));
+  // Format time in MM:SS format
+  const formatTime = (seconds: number): string => {
+    const mins = Math.floor(seconds / 60);
+    const secs = seconds % 60;
+    return `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
   };
 
-  const handleContinue = () => {
-    chrome.storage.local.get(['targetUrl'], (data) => {
-      const targetUrl = data.targetUrl;
-      if (targetUrl) {
-        // Clear the delay state before redirecting
-        chrome.storage.local.remove(['targetUrl', 'delayEndTime'], () => {
-          window.location.href = targetUrl;
+  // Update the timer display
+  const updateTimer = useCallback(() => {
+    if (!endTime) return;
+    
+    const now = Date.now();
+    const timeLeft = Math.max(0, Math.ceil((endTime - now) / 1000));
+    setTimeLeft(timeLeft);
+    
+    if (timeLeft <= 0) {
+      // Time's up, redirect to target URL
+      chrome.storage.local.remove(['targetUrl', 'delayEndTime'], () => {
+        if (targetUrl) {
+          window.location.replace(targetUrl);
+        } else {
+          window.history.back();
+        }
+      });
+    }
+  }, [endTime, targetUrl]);
+
+  // Load delay info from storage
+  useEffect(() => {
+    const loadDelayInfo = async () => {
+      try {
+        const data = await new Promise<{targetUrl?: string, delayEndTime?: number}>((resolve) => {
+          chrome.storage.local.get(['targetUrl', 'delayEndTime'], resolve);
         });
-      } else {
-        // If no target URL is found, go back
+        
+        console.log('Loaded delay info:', data);
+        
+        if (!data.targetUrl || !data.delayEndTime) {
+          console.warn('Missing target URL or delay end time');
+          window.history.back();
+          return;
+        }
+        
+        const now = Date.now();
+        const timeRemaining = Math.max(0, data.delayEndTime - now);
+        
+        setTargetUrl(data.targetUrl);
+        setEndTime(data.delayEndTime);
+        setTimeLeft(Math.ceil(timeRemaining / 1000));
+        
+        if (timeRemaining <= 0) {
+          // Time's already up, redirect immediately
+          chrome.storage.local.remove(['targetUrl', 'delayEndTime'], () => {
+            window.location.replace(data.targetUrl!);
+          });
+          return;
+        }
+        
+      } catch (error) {
+        console.error('Error loading delay info:', error);
         window.history.back();
+      } finally {
+        setIsLoading(false);
       }
-    });
+    };
+    
+    loadDelayInfo();
+  }, []);
+  
+  // Set up the timer interval
+  useEffect(() => {
+    if (!endTime) return;
+    
+    // Update immediately
+    updateTimer();
+    
+    // Then update every second
+    const timer = setInterval(updateTimer, 1000);
+    
+    return () => clearInterval(timer);
+  }, [endTime, updateTimer]);
+  
+  // Show loading state
+  if (isLoading) {
+    return (
+      <div className="delay-container">
+        <div className="delay-content">
+          <h1>Loading...</h1>
+        </div>
+      </div>
+    );
+  }
+  
+  const handleContinue = () => {
+    if (targetUrl) {
+      chrome.storage.local.remove(['targetUrl', 'delayEndTime'], () => {
+        window.location.replace(targetUrl);
+      });
+    } else {
+      window.history.back();
+    }
   };
 
   const handleCancel = () => {
-    // Go back to the previous page
     window.history.back();
   };
 
