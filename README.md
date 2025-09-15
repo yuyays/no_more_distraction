@@ -84,4 +84,4 @@ A browser extension that prevents immediate access to distracting websites by sh
 
 ## License
 
-This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
+This project is licensed under the MIT License
