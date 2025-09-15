@@ -56,40 +56,6 @@ A browser extension that prevents immediate access to distracting websites by sh
 - Syncs settings across devices (when signed into the browser)
 - Works on all major Chromium-based browsers and Firefox
 
-## Installation
-
-### Development Build
-
-1. Clone this repository
-2. Install dependencies:
-   ```bash
-   pnpm install
-   ```
-3. Build the extension:
-   ```bash
-   pnpm run build
-   ```
-4. The built extension will be in the `dist` directory
-
-### Loading the Extension
-
-#### Chrome/Edge/Brave/Opera
-
-1. Open the browser and go to `chrome://extensions/`
-2. Enable "Developer mode" (toggle in the top-right corner)
-3. Click "Load unpacked" and select the `dist` directory
-
-
-
-## Usage
-
-1. Click the extension icon in your browser toolbar to open the popup
-2. Click "Manage Blocked Sites" to open the settings page
-3. Add websites you want to block (e.g., `facebook.com`, `twitter.com`)
-4. Set your preferred delay time (default is 30 seconds)
-5. When you try to visit a blocked site, you'll see the delay screen first
-
-## Development
 
 ### Available Scripts
 
